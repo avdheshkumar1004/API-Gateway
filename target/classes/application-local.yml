@@ -1,0 +1,98 @@
+# Local dev overrides.
+# Rewrites public gateway paths → internal service paths.
+# All auth + logging + circuit breaker filters are retained on each route.
+
+spring:
+  cloud:
+    gateway:
+      routes:
+        # POST /ride/fare-estimate → POST http://localhost:8081/api/v1/rides/fare-estimate
+        - id: fare-estimate
+          uri: http://localhost:8081
+          predicates:
+            - Path=/ride/fare-estimate
+            - Method=POST
+          filters:
+            - RewritePath=/ride/fare-estimate, /api/v1/rides/fare-estimate
+            - name: AuthenticationFilter
+            - name: RequestLoggingFilter
+            - name: CircuitBreaker
+              args:
+                name: rideService
+                fallbackUri: forward:/fallback/ride
+
+        # PATCH /ride/request → PATCH http://localhost:8081/api/v1/rides/request
+        - id: ride-request
+          uri: http://localhost:8081
+          predicates:
+            - Path=/ride/request
+            - Method=PATCH
+          filters:
+            - RewritePath=/ride/request, /api/v1/rides/request
+            - name: AuthenticationFilter
+            - name: RequestLoggingFilter
+            - name: CircuitBreaker
+              args:
+                name: rideService
+                fallbackUri: forward:/fallback/ride
+
+        # PATCH /ride/driver/accept → PATCH http://localhost:8081/api/v1/driver/ride/accept
+        - id: ride-driver-accept
+          uri: http://localhost:8081
+          predicates:
+            - Path=/ride/driver/accept
+            - Method=PATCH
+          filters:
+            - RewritePath=/ride/driver/accept, /api/v1/driver/ride/accept
+            - name: AuthenticationFilter
+              args:
+                requiredRole: DRIVER
+            - name: RequestLoggingFilter
+            - name: CircuitBreaker
+              args:
+                name: rideService
+                fallbackUri: forward:/fallback/ride
+
+        # PATCH /ride/driver/update → PATCH http://localhost:8081/api/v1/rides/driver/update
+        - id: ride-driver-update
+          uri: http://localhost:8081
+          predicates:
+            - Path=/ride/driver/update
+            - Method=PATCH
+          filters:
+            - RewritePath=/ride/driver/update, /api/v1/rides/driver/update
+            - name: AuthenticationFilter
+              args:
+                requiredRole: DRIVER
+            - name: RequestLoggingFilter
+            - name: CircuitBreaker
+              args:
+                name: rideService
+                fallbackUri: forward:/fallback/ride
+
+        # POST /location/update → POST http://localhost:8081/api/v1/location/update
+        # (Location controller lives in ride-matching-service locally, not a separate service)
+        - id: location-update
+          uri: http://localhost:8081
+          predicates:
+            - Path=/location/update
+            - Method=POST
+          filters:
+            - RewritePath=/location/update, /api/v1/location/update
+            - name: AuthenticationFilter
+              args:
+                requiredRole: DRIVER
+            - name: RequestLoggingFilter
+            - name: CircuitBreaker
+              args:
+                name: locationService
+                fallbackUri: forward:/fallback/location
+
+  eureka:
+    client:
+      enabled: false
+
+logging:
+  level:
+    org.springframework.cloud.gateway: DEBUG
+    com.uber.gateway: DEBUG
